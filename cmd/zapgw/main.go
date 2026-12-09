@@ -609,7 +609,7 @@ func main() {
 	// this slice.
 	blockingRoute := outbound.NewBlockHandler(store, authenticator, metaClient, maxBytes, counter, outbound.WhatsAppOnly)
 	// GET/POST /v1/perfil (T-155): the whatsapp_business_profile. T-111:
-	// WhatsAppOnly — profileNode (internal/outbound/profile_handler.go)
+	// WhatsAppOnly — ProfileNode (internal/outbound/profile_handler.go)
 	// uses inst.PhoneNumberID, a field exclusive to WhatsApp; there is no
 	// documented Instagram-equivalent endpoint in this slice.
 	profileRoute := outbound.NewProfileHandler(store, authenticator, metaClient, maxBytes, counter, outbound.WhatsAppOnly)

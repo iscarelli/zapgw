@@ -126,7 +126,13 @@ Example with the synthetic slug `lojinha`, in this order:
    label and needs no pause). Whatsapp instances only. The secrets and the registration window are untouched.
 4. `zapgw instance register --slug lojinha --pin-arquivo <file>` registers the NEW number.
 5. `zapgw smoke --slug lojinha --destino <E.164>` proves a send and reactivates.
-6. If the `waba_id` changed: templates belong to the WABA, so the old WABA's templates do not exist in the new
+6. **Optional:** copy the business profile (picture, description, address, email, websites, vertical) from the
+   old number onto the new one: `zapgw instance copy-profile --slug lojinha --from-phone-number-id <old>`.
+   `instance rotate` prints this line with the real old id, because nobody has it at hand afterwards. Only the
+   fields filled at the origin are copied (empty ones are left untouched); if only the picture fails, the texts
+   are still written and the command exits non-zero saying so. Run it after step 4 or 5, with the new number
+   registered.
+7. If the `waba_id` changed: templates belong to the WABA, so the old WABA's templates do not exist in the new
    one — recreate them.
 
 No restart: instances are read from the database on each request. Only the token-health verdict the watchdog

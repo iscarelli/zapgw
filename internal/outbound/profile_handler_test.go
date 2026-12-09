@@ -35,7 +35,7 @@ func writeProfile(t *testing.T, h http.Handler, token, body string) *httptest.Re
 }
 
 // TestProfileReadBuildsTheRightPathAndPassesThroughWhatMetaReturned proves the GET:
-// the path uses the NODE CHOSEN by profileNode (today PhoneNumberID —
+// the path uses the NODE CHOSEN by ProfileNode (today PhoneNumberID —
 // "P-lojinha", see storeWithConsumer in auth_test.go) and the returned body
 // is what Meta sent, with nothing invented.
 func TestProfileReadBuildsTheRightPathAndPassesThroughWhatMetaReturned(t *testing.T) {
@@ -54,7 +54,7 @@ func TestProfileReadBuildsTheRightPathAndPassesThroughWhatMetaReturned(t *testin
 		t.Fatalf("status = %d, want 200; body = %s", rec.Code, rec.Body.String())
 	}
 	if seenPath != "/P-lojinha/whatsapp_business_profile" {
-		t.Fatalf("path = %q, want /P-lojinha/whatsapp_business_profile (profileNode uses PhoneNumberID today)",
+		t.Fatalf("path = %q, want /P-lojinha/whatsapp_business_profile (ProfileNode uses PhoneNumberID today)",
 			seenPath)
 	}
 
