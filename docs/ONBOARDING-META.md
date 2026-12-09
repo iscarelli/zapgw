@@ -115,9 +115,12 @@ the value comes from the environment, precisely so whoever rotates knows what it
 The consumer changed SIM. The slug, the token and every secret stay; only the number identifiers move.
 Example with the synthetic slug `lojinha`, in this order:
 
-1. **Take the OLD number off the air at Meta first** (`zapgw instance deregister --slug lojinha --confirmo lojinha`).
-   It reads the `phone_number_id` recorded in the database, which the next step replaces — afterwards it
-   can only be done in Meta's panel.
+1. **Take the OLD number off the air at Meta** (`zapgw instance deregister --slug lojinha --confirmo lojinha`
+   reads the `phone_number_id` recorded in the database, so run it before step 3). If the swap is already
+   done, point it at the old id with the instance's send token:
+   `zapgw instance deregister --slug lojinha --phone-number-id <old> --confirmo <old>` (the confirmation is the
+   id retyped, not the slug; the id recorded on the instance is refused there; nothing on the gateway changes).
+   `instance rotate` prints this line with the real old id.
 2. `zapgw instance pause --slug lojinha`. Swapping `--phone-number-id` or `--waba-id` on an ACTIVE instance
    is refused, and nothing is written: the new number is unproven, and `zapgw smoke` stays the only way back
    to active.
