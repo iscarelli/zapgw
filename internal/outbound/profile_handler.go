@@ -27,7 +27,7 @@ import (
 	"github.com/iscarelli/zapgw/internal/meta"
 )
 
-// profileNode is THE ONLY function that decides which instance field becomes
+// ProfileNode (exported for `zapgw instance copy-profile`, T-275) is THE ONLY function that decides which instance field becomes
 // the `node` of `whatsapp_business_profile` in the Graph API (T-155, item 2
 // of the task) — no other point in this package or in internal/meta builds
 // that node.
@@ -49,7 +49,7 @@ import (
 // Meta could change the node in the future. If that happens, the fix is ONE
 // LINE here: swap in `inst.WabaID`, which the instance ALSO keeps. No other
 // part of the gateway needs to change.
-func profileNode(inst config.Instance) string {
+func ProfileNode(inst config.Instance) string {
 	return inst.PhoneNumberID
 }
 
@@ -76,7 +76,7 @@ type ProfileHandler struct {
 // NewProfileHandler builds the two routes. It does NOT keep PROFILE state: no
 // cache, as the package comment explains.
 //
-// `types` is WhatsAppOnly: read() and write() use profileNode(inst), which
+// `types` is WhatsAppOnly: read() and write() use ProfileNode(inst), which
 // today returns inst.PhoneNumberID — a field that only exists on
 // config.TypeWhatsApp, empty on any Instagram instance (T-111). The business
 // profile is exclusive to the WhatsApp Cloud API; there is no documented
@@ -147,7 +147,7 @@ func (h *ProfileHandler) read(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithTimeout(r.Context(), InstanceDeadline(inst))
 	defer cancel()
 
-	profile, err := h.client.ReadProfile(ctx, profileNode(inst), inst.SendToken)
+	profile, err := h.client.ReadProfile(ctx, ProfileNode(inst), inst.SendToken)
 	if err != nil {
 		h.respondProfileError(w, inst.Slug, err)
 		return
@@ -205,7 +205,7 @@ func (h *ProfileHandler) write(w http.ResponseWriter, r *http.Request) {
 	// whose field didn't come in the body, and WriteProfile
 	// (internal/meta/profile.go) omits from the JSON to Meta every key whose
 	// pointer is nil. No conversion happens here in between.
-	if err := h.client.WriteProfile(ctx, profileNode(inst), inst.SendToken, p.ProfilePatch); err != nil {
+	if err := h.client.WriteProfile(ctx, ProfileNode(inst), inst.SendToken, p.ProfilePatch); err != nil {
 		h.respondProfileError(w, inst.Slug, err)
 		return
 	}
@@ -280,7 +280,7 @@ func (h *ProfileHandler) instanceActive(
 func (h *ProfileHandler) respondProfileError(w http.ResponseWriter, slug string, err error) {
 	switch {
 	case errors.Is(err, meta.ErrInvalidProfileNode):
-		// NEEDS A HUMAN: the identifier that profileNode chose for this
+		// NEEDS A HUMAN: the identifier that ProfileNode chose for this
 		// instance has an invalid shape — no read/write of this instance's
 		// profile works until an admin fixes the registration.
 		log.Printf("ALARME zapgw: invalid profile identifier for instance %q — "+

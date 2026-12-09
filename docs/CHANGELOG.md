@@ -2,6 +2,10 @@
 
 One line per version shipped, in the same commit as the bump. The entry states the **effect**, not the diff.
 
+## Unreleased
+
+- **Copy the WhatsApp business profile from another phone number onto an instance** (T-275) — new `zapgw instance copy-profile --slug <slug> --from-phone-number-id <id>` reads the origin's profile and writes onto the instance's recorded number only the fields that came non-empty (about, address, description, email, websites, vertical), and copies the picture through the existing resumable upload (HTTPS, strict TLS); a picture failure keeps the texts and exits non-zero. Whatsapp only; same id as recorded or an instagram instance is refused before any Meta call. `instance rotate --phone-number-id` now prints the optional copy-profile line with the real old id. `outbound.ProfileNode` exported so the node rule has one source. Recipe in `docs/ONBOARDING-META.md`. _Completed 2026-12-09 15:00._
+
 ## v0.80.0 — 2026-12-09
 
 - **Swap the phone number of an existing WhatsApp instance** (T-274) — `zapgw instance rotate` gains `--phone-number-id`, `--waba-id` and `--numero-exibido` (identifiers, whatsapp instances only, refused on instagram before any write). Swapping `phone_number_id` or `waba_id` requires the instance PAUSED, checked inside the same `UPDATE` (`ativo = 0`), so no second door to `ativo = 1` opens; `--numero-exibido` alone needs no pause. Secrets and `cadastro_em` stay untouched, and the output prints the order: old number off the air, `instance register`, `zapgw smoke`, templates if the WABA changed. Recipe in `docs/ONBOARDING-META.md`. _Completed 2026-12-09 14:00._

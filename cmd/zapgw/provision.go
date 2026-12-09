@@ -176,7 +176,7 @@ func instanceCommand(args []string, out io.Writer, env environment) error {
 	if len(args) == 0 {
 		return errors.New("zapgw: instance what? (list | show | rotate |" +
 			" reopen-enrollment | pause | remove | register |" +
-			" deregister | pin)")
+			" deregister | pin | copy-profile)")
 	}
 	switch args[0] {
 	case "listar":
@@ -243,6 +243,10 @@ func instanceCommand(args []string, out io.Writer, env environment) error {
 		return oldVerbRefused("desregistrar", "deregister")
 	case "deregister":
 		return deregisterInstance(args[1:], out, env)
+	case "copy-profile":
+		// T-275: copies the business profile of another number onto an
+		// instance (e.g. the old number, after a swap).
+		return copyProfile(args[1:], out, env)
 	case "pin":
 		// T-151: swaps the two-step verification PIN of a number ALREADY
 		// registered.
@@ -250,7 +254,7 @@ func instanceCommand(args []string, out io.Writer, env environment) error {
 	default:
 		return fmt.Errorf("zapgw: don't know how to do %q with an instance (I know: list, show,"+
 			" rotate, reopen-enrollment, pause, remove,"+
-			" register, deregister, pin)", args[0])
+			" register, deregister, pin, copy-profile)", args[0])
 	}
 }
 
@@ -673,6 +677,16 @@ func rotateInstance(args []string, out io.Writer, env environment) error {
 	}
 	defer func() { _ = store.Close() }()
 
+	// T-275: the OLD phone_number_id, read before the UPDATE replaces it —
+	// afterwards nobody has it at hand. A lookup failure is left to
+	// RotateInstance to report.
+	oldPhoneNumberID := ""
+	if r.PhoneNumberID != nil {
+		if before, err := store.FindInstance(who); err == nil {
+			oldPhoneNumberID = before.PhoneNumberID
+		}
+	}
+
 	if err := store.RotateInstance(who, r); err != nil {
 		if errors.Is(err, config.ErrInstanceMustBePaused) {
 			return fmt.Errorf("zapgw: instance %q is ACTIVE: swapping --phone-number-id or --waba-id needs it paused first"+
@@ -708,6 +722,10 @@ func rotateInstance(args []string, out io.Writer, env environment) error {
 			" recorded in the database, which is now the NEW one). If it was not, it can only be done in Meta's panel now.\n")
 		fmt.Fprintf(out, "  2. zapgw instance register --slug %s --pin-arquivo <file>   (registers the NEW number)\n", who)
 		fmt.Fprintf(out, "  3. zapgw smoke --slug %s --destino <E.164>   (proves a send and reactivates the instance)\n", who)
+		if oldPhoneNumberID != "" && oldPhoneNumberID != *r.PhoneNumberID {
+			fmt.Fprintf(out, "  optional: copy the business profile (picture, description...) from the old number onto the new one:\n")
+			fmt.Fprintf(out, "     zapgw instance copy-profile --slug %s --from-phone-number-id %s\n", who, oldPhoneNumberID)
+		}
 		if r.WabaID != nil {
 			fmt.Fprintf(out, "  4. waba_id changed: message templates belong to the WABA — the old WABA's templates do NOT exist in the new one; recreate them.\n")
 		}

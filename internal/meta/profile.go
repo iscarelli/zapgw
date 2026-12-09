@@ -8,7 +8,7 @@
 // returns `404`. This file treats the node as a plain parameter (`node`),
 // exactly like `phoneNumberID` in client.go/media.go; WHO CHOOSES which
 // instance field becomes `node` is a SINGLE function in
-// internal/outbound/profile_handler.go (profileNode) — never this file,
+// internal/outbound/profile_handler.go (ProfileNode) — never this file,
 // which knows nothing about config.Instance. This is deliberate: if the
 // choice turns out to be `WABA_ID`, the swap is ONE line in that function,
 // not a sweep through this package. See its comment for the state of the
