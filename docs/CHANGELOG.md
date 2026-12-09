@@ -2,7 +2,7 @@
 
 One line per version shipped, in the same commit as the bump. The entry states the **effect**, not the diff.
 
-## Unreleased
+## v0.82.0 — 2026-12-09
 
 - **Deregister a phone number that is no longer the instance's** (T-276) — `zapgw instance deregister` gains an optional `--phone-number-id <id>` that takes THAT number off the air with the instance's send token (never printed). Confirmation is the id retyped in `--confirmo` (not the slug); the id equal to the recorded one is refused and pointed at the form without the flag; every refusal happens before any Meta call, and the database and the instance's state are untouched. `instance rotate --phone-number-id` now prints the ready-to-run deregister command with the real old id instead of "only in Meta's panel". Recipe in `docs/ONBOARDING-META.md`. _Completed 2026-12-09 16:00._
 
