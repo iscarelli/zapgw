@@ -2,7 +2,7 @@
 
 One line per version shipped, in the same commit as the bump. The entry states the **effect**, not the diff.
 
-## Unreleased
+## v0.80.0 — 2026-12-09
 
 - **Swap the phone number of an existing WhatsApp instance** (T-274) — `zapgw instance rotate` gains `--phone-number-id`, `--waba-id` and `--numero-exibido` (identifiers, whatsapp instances only, refused on instagram before any write). Swapping `phone_number_id` or `waba_id` requires the instance PAUSED, checked inside the same `UPDATE` (`ativo = 0`), so no second door to `ativo = 1` opens; `--numero-exibido` alone needs no pause. Secrets and `cadastro_em` stay untouched, and the output prints the order: old number off the air, `instance register`, `zapgw smoke`, templates if the WABA changed. Recipe in `docs/ONBOARDING-META.md`. _Completed 2026-12-09 14:00._
 
