@@ -492,6 +492,36 @@ instancias foram rotacionadas. Duas licoes que custaram na hora e valem alem des
 
 > A fila do periodo privado esta em `iscarelli/zapgw-dev`, congelada. Tarefa nova nasce aqui.
 
+## [ ] T-276  Deregister a phone number that is no longer the instance's (`instance deregister --phone-number-id`)
+Vikunja: 4314
+Why:     depois da troca (T-274) o numero antigo continua registrado na Meta, o que chega nele e
+         descartado em silencio, e o `deregister` atual so alcanca o id GRAVADO (o novo); a saida do
+         rotate manda "fazer pelo painel da Meta". Dono (2026-12-09): nao faz na mao.
+Files:   cmd/zapgw/provision.go (deregisterInstance, e o texto do passo 1 que o rotate imprime),
+         cmd/zapgw/provision_test.go, docs/ONBOARDING-META.md (receita de troca), docs/CHANGELOG.md
+Do:      1. `zapgw instance deregister` ganha a flag opcional `--phone-number-id <id>`. Sem ela, nada
+            muda. Com ela, o deregister vai para ESSE id (validado com `meta.PhoneNumberIDValid`),
+            usando o `token_envio` da instancia (nunca impresso).
+         2. Confirmacao com a flag: `--confirmo` tem de ser igual ao `<id>` (nao ao slug) — quem tira
+            do ar um numero que nao e o gravado digita o numero de novo. Mensagem de erro diz isso.
+         3. Com a flag e `<id>` IGUAL ao gravado: recusar e mandar usar o deregister sem a flag (a
+            confirmacao por slug e a que vale para o numero da propria instancia).
+         4. Nao toca o banco nem o estado `ativo` da instancia (o numero da instancia nao e esse).
+         5. Saida diz qual id saiu do ar e que o numero da instancia (o gravado) nao foi afetado.
+         6. A linha do passo 1 que o `instance rotate` imprime depois de trocar o numero (hoje: "...
+            it can only be done in Meta's panel now") passa a mostrar o comando pronto:
+            `zapgw instance deregister --slug <slug> --phone-number-id <id ANTIGO> --confirmo <id ANTIGO>`
+            com o id antigo real (o mesmo que ja e usado na linha do copy-profile).
+         7. Receita em docs/ONBOARDING-META.md, slug sintetico.
+Verify:  CGO_ENABLED=0 go build ./... && go test ./... && go vet ./... && gofmt -l cmd internal (vazio).
+         Testes com Graph fake, que tem de ter FALHADO antes do codigo:
+         - `--phone-number-id X --confirmo X` -> POST em `/X/deregister`, nao no id gravado;
+         - `--phone-number-id X --confirmo <slug>` -> erro, zero chamadas a Graph;
+         - `--phone-number-id <id gravado>` -> erro mandando usar sem a flag, zero chamadas;
+         - sem a flag, o comportamento atual continua (os testes existentes passam);
+         - rotate com `--phone-number-id` imprime o comando de deregister com o id ANTIGO.
+         Manual (planner, depois do deploy): rodar no numero antigo da instancia que trocou de numero hoje.
+
 ## [ ] T-248  Seven response keys and literals still Portuguese in code, among English siblings
 After:   DECIDIDO em 2026-09-19 — opcao (1): renomear TUDO de uma vez, bump MINOR, aviso aos dois
          consumidores ANTES do deploy (o dono manda o texto; sem canal). Segurada por ORCAMENTO
