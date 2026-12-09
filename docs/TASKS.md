@@ -492,6 +492,46 @@ instancias foram rotacionadas. Duas licoes que custaram na hora e valem alem des
 
 > A fila do periodo privado esta em `iscarelli/zapgw-dev`, congelada. Tarefa nova nasce aqui.
 
+## [ ] T-275  Copy the WhatsApp business profile from another phone number onto an instance (`zapgw instance copy-profile`)
+Vikunja: 4313
+Why:     depois de trocar o numero (T-274) o numero novo nasce com o perfil vazio (sem foto, sem
+         descricao) e o antigo ja nao e lido pelo gateway; dono (2026-12-09): "nao vou fazer nada na mao".
+Files:   cmd/zapgw/provision.go (novo subcomando em instanceCommand + help), cmd/zapgw/menu.go (item
+         novo, se o menu lista todos os subcomandos de instance), cmd/zapgw/*_test.go,
+         internal/meta/profile.go (so se faltar algo para ler `profile_picture_url`/baixar a imagem),
+         docs/ONBOARDING-META.md (receita de troca de numero ganha o passo), docs/CHANGELOG.md
+Do:      1. `zapgw instance copy-profile --slug <slug> --from-phone-number-id <id>`: le o perfil do
+            `<id>` na Graph (`meta.Client.ReadProfile`, node = `<id>`) e grava no `phone_number_id`
+            GRAVADO da instancia (`meta.Client.WriteProfile`, mesmo node que `profileNode` usa em
+            internal/outbound/profile_handler.go:52), com o `token_envio` da instancia (decifrado so
+            em memoria, NUNCA impresso). `--from-phone-number-id` passa por `meta.PhoneNumberIDValid`;
+            igual ao gravado -> erro ("nada a copiar").
+         2. Campos: about, address, description, email, websites, vertical — so os que vieram NAO
+            vazios na leitura (ausente na origem = nao tocar no destino; nunca mandar "" que apaga).
+         3. Foto: se a origem tiver `profile_picture_url`, baixar os bytes (HTTPS, TLS estrito — o
+            portao de TLS do repo vale), e subir pelo upload resumivel ja existente
+            (`AppID` -> `CreateUploadSession` -> upload, internal/meta/upload.go; o mesmo caminho do
+            `POST /v1/uploads`) e gravar `profile_picture_handle`. Falha so na foto NAO desfaz os
+            textos: grava os textos, e a saida diz que a foto falhou e por que (falhou != nao havia foto).
+         4. Instancia so `whatsapp` (instagram -> erro antes de chamar a Meta). Nao exige ativa nem
+            pausada (perfil nao depende de `ativo`).
+         5. Saida: lista os NOMES dos campos copiados, os ignorados por estarem vazios na origem, e o
+            resultado da foto. Valores de texto podem ser impressos (perfil e publico); token nunca.
+         6. `instance rotate`, quando troca `--phone-number-id`, passa a imprimir tambem a linha
+            `zapgw instance copy-profile --slug <slug> --from-phone-number-id <id ANTIGO>` com o id
+            antigo real (lido antes do UPDATE), porque depois da troca ninguem mais o tem a mao.
+         7. Receita em docs/ONBOARDING-META.md, na secao de troca de numero (T-274), slug sintetico.
+Verify:  CGO_ENABLED=0 go build ./... && go test ./... && go vet ./... && gofmt -l cmd internal (vazio).
+         Testes contra servidor Graph fake (httptest), que tem de ter FALHADO antes do codigo:
+         - origem com about+description+foto, destino recebe POST com about+description+handle e NAO
+           recebe address/email (vazios na origem);
+         - download da foto falhando -> textos gravados, saida diz que a foto falhou, exit != 0;
+         - `--from-phone-number-id` igual ao gravado -> erro, zero chamadas a Graph;
+         - instancia instagram -> erro, zero chamadas a Graph;
+         - rotate com `--phone-number-id` imprime a linha do copy-profile com o id ANTIGO.
+         Manual (planner, depois do deploy): rodar na instancia real que trocou de numero hoje e
+         conferir com `GET /v1/perfil` que os textos chegaram.
+
 ## [ ] T-248  Seven response keys and literals still Portuguese in code, among English siblings
 After:   DECIDIDO em 2026-09-19 — opcao (1): renomear TUDO de uma vez, bump MINOR, aviso aos dois
          consumidores ANTES do deploy (o dono manda o texto; sem canal). Segurada por ORCAMENTO
