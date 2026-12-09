@@ -110,6 +110,28 @@ the production path.
 `ZAPGW_VERIFY_TOKEN=<new> zapgw instance rotate --slug <slug>` (`rotacionar` does **not** draw —
 the value comes from the environment, precisely so whoever rotates knows what it is).
 
+## Swapping the phone number of an existing instance (T-274)
+
+The consumer changed SIM. The slug, the token and every secret stay; only the number identifiers move.
+Example with the synthetic slug `lojinha`, in this order:
+
+1. **Take the OLD number off the air at Meta first** (`zapgw instance deregister --slug lojinha --confirmo lojinha`).
+   It reads the `phone_number_id` recorded in the database, which the next step replaces — afterwards it
+   can only be done in Meta's panel.
+2. `zapgw instance pause --slug lojinha`. Swapping `--phone-number-id` or `--waba-id` on an ACTIVE instance
+   is refused, and nothing is written: the new number is unproven, and `zapgw smoke` stays the only way back
+   to active.
+3. `zapgw instance rotate --slug lojinha --phone-number-id <new> --waba-id <new> --numero-exibido "+55 11 99999-0000"`
+   (identifiers, not secrets, so flags; `--waba-id` only if the WABA changed; `--numero-exibido` alone is a
+   label and needs no pause). Whatsapp instances only. The secrets and the registration window are untouched.
+4. `zapgw instance register --slug lojinha --pin-arquivo <file>` registers the NEW number.
+5. `zapgw smoke --slug lojinha --destino <E.164>` proves a send and reactivates.
+6. If the `waba_id` changed: templates belong to the WABA, so the old WABA's templates do not exist in the new
+   one — recreate them.
+
+No restart: instances are read from the database on each request. Only the token-health verdict the watchdog
+holds in memory for the slug may show the old number's result until its next pass.
+
 ## The phases, in order, with what blocks what
 
 ### Phase 1 — Account and App *(fast, depends on nothing of ours)*

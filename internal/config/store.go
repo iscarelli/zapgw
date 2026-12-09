@@ -1371,7 +1371,19 @@ type Rotation struct {
 	DeliverySecret *string
 	CallbackURL    *string
 	IgID           *string
+	// T-274: the phone number's identifiers (NOT secrets). Whatsapp
+	// instances only. Swapping PhoneNumberID or WabaID requires the
+	// instance to be PAUSED (ErrInstanceMustBePaused); DisplayNumber is
+	// only a label and has no such requirement.
+	PhoneNumberID *string
+	WabaID        *string
+	DisplayNumber *string
 }
+
+// ErrInstanceMustBePaused: the number identifiers cannot be swapped on an
+// active instance. The new number is unproven, and `zapgw smoke` is the only
+// way back to ativo = 1 (see ActivateInstance).
+var ErrInstanceMustBePaused = errors.New("config: instance must be paused to swap its phone number")
 
 // ErrEmptyRotation: the rotation didn't ask to swap any field.
 //
@@ -1407,7 +1419,8 @@ func (s *Store) RotateInstance(slug string, r Rotation) error {
 			return err
 		}
 	}
-	if r.IgID != nil {
+	numberSwap := r.PhoneNumberID != nil || r.WabaID != nil
+	if r.IgID != nil || numberSwap || r.DisplayNumber != nil {
 		// Only the type matters here: waba_id/phone_number_id/numero_exibido
 		// don't change in this rotation, and ValidateInstanceType only
 		// checks them to refuse DOUBLE identification on an instagram
@@ -1421,7 +1434,23 @@ func (s *Store) RotateInstance(slug string, r Rotation) error {
 			}
 			return fmt.Errorf("config: read instance type to validate --ig-id: %w", err)
 		}
-		if _, err := ValidateInstanceType(currentType, "", "", "", *r.IgID); err != nil {
+		// The same function, from the other side (T-274): the number
+		// identifiers only exist on a whatsapp instance, and an instagram
+		// one is refused here before any column is written.
+		var igID, waba, pnid, shown string
+		if r.IgID != nil {
+			igID = *r.IgID
+		}
+		if r.WabaID != nil {
+			waba = *r.WabaID
+		}
+		if r.PhoneNumberID != nil {
+			pnid = *r.PhoneNumberID
+		}
+		if r.DisplayNumber != nil {
+			shown = *r.DisplayNumber
+		}
+		if _, err := ValidateInstanceType(currentType, waba, pnid, shown, igID); err != nil {
 			return err
 		}
 	}
@@ -1459,6 +1488,20 @@ func (s *Store) RotateInstance(slug string, r Rotation) error {
 		parts = append(parts, "ig_id = ?")
 		args = append(args, *r.IgID)
 	}
+	// T-274: identifiers, not encrypted — same reason as ig_id above.
+	for _, c := range []struct {
+		column   string
+		newValue *string
+	}{
+		{"phone_number_id", r.PhoneNumberID},
+		{"waba_id", r.WabaID},
+		{"numero_exibido", r.DisplayNumber},
+	} {
+		if c.newValue != nil {
+			parts = append(parts, c.column+" = ?")
+			args = append(args, *c.newValue)
+		}
+	}
 	if len(parts) == 0 {
 		return ErrEmptyRotation
 	}
@@ -1473,10 +1516,16 @@ func (s *Store) RotateInstance(slug string, r Rotation) error {
 	}
 	args = append(args, slug)
 
+	// The "is it paused?" check lives IN the UPDATE (T-274), not in a read
+	// before it: one statement, so no activation can slip in between.
+	where := `WHERE slug = ?`
+	if numberSwap {
+		where += ` AND ativo = 0`
+	}
 	// Column names come from the constants above, never from outside; only
 	// the VALUES are bound parameters.
 	res, err := s.db.Exec(
-		`UPDATE instancia SET `+strings.Join(parts, ", ")+` WHERE slug = ?`, args...)
+		`UPDATE instancia SET `+strings.Join(parts, ", ")+` `+where, args...)
 	if err != nil {
 		return fmt.Errorf("config: rotate instance secrets: %w", err)
 	}
@@ -1489,6 +1538,12 @@ func (s *Store) RotateInstance(slug string, r Rotation) error {
 		return fmt.Errorf("config: rows affected: %w", err)
 	}
 	if rows == 0 {
+		if numberSwap {
+			var exists int
+			if err := s.db.QueryRow(`SELECT 1 FROM instancia WHERE slug = ?`, slug).Scan(&exists); err == nil {
+				return ErrInstanceMustBePaused
+			}
+		}
 		return ErrInstanceNotFound
 	}
 	return nil

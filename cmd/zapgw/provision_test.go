@@ -2976,3 +2976,128 @@ func TestNoSubcommandHasAFlagCalledPin(t *testing.T) {
 		}
 	}
 }
+
+// --- T-274: `instance rotate` swaps the phone number of an instance ------------
+//
+// A consumer changed SIM. The number identifiers (phone_number_id, waba_id,
+// numero_exibido) are swappable only on a PAUSED instance, because the new
+// number is unproven and `zapgw smoke` stays the only way back to ativo = 1.
+
+func registrationStampOf(t *testing.T, vars map[string]string, slug string) string {
+	t.Helper()
+	var stamp string
+	row := storeFromEnvironment(t, vars).DB().QueryRow(`SELECT cadastro_em FROM instancia WHERE slug = ?`, slug)
+	if err := row.Scan(&stamp); err != nil {
+		t.Fatalf("read cadastro_em: %v", err)
+	}
+	return stamp
+}
+
+func TestRotateInstancePhoneNumberIDRefusesAnActiveInstance(t *testing.T) {
+	vars := provisionedForRotation(t, "lojinha")
+	if err := storeFromEnvironment(t, vars).ActivateInstance("lojinha"); err != nil {
+		t.Fatalf("ActivateInstance: %v", err)
+	}
+
+	var out bytes.Buffer
+	err := dispatch([]string{"instance", "rotate", "--slug", "lojinha", "--phone-number-id", "PNID2"},
+		&out, fakeEnvironment(vars))
+	if err == nil {
+		t.Fatal("swapping phone_number_id on an ACTIVE instance was accepted")
+	}
+	if !strings.Contains(err.Error(), "instance pause") {
+		t.Errorf("the error does not tell the operator to run `instance pause`: %v", err)
+	}
+	i := instanceFromEnvironment(t, vars, "lojinha")
+	if i.PhoneNumberID != "PNID1" {
+		t.Errorf("PhoneNumberID = %q, want the old PNID1 (nothing may be written)", i.PhoneNumberID)
+	}
+}
+
+func TestRotateInstanceSwapsTheNumberIdentifiersOfAPausedInstance(t *testing.T) {
+	vars := provisionedForRotation(t, "lojinha")
+	registeredBefore := registrationStampOf(t, vars, "lojinha")
+
+	var out bytes.Buffer
+	err := dispatch([]string{"instance", "rotate", "--slug", "lojinha",
+		"--phone-number-id", "PNID2", "--waba-id", "WABA2", "--numero-exibido", "+55 11 98888-0000"},
+		&out, fakeEnvironment(vars))
+	if err != nil {
+		t.Fatalf("dispatch: %v", err)
+	}
+
+	store := storeFromEnvironment(t, vars)
+	sum, err := store.SummarizeInstance("lojinha")
+	if err != nil {
+		t.Fatalf("SummarizeInstance: %v", err)
+	}
+	if sum.PhoneNumberID != "PNID2" || sum.WabaID != "WABA2" || sum.DisplayNumber != "+55 11 98888-0000" {
+		t.Errorf("identifiers not swapped: %+v", sum)
+	}
+	if sum.Active {
+		t.Error("the instance became ACTIVE — only `zapgw smoke` may do that")
+	}
+	i := instanceFromEnvironment(t, vars, "lojinha")
+	checkIntact(t, i, "")
+	if got := registrationStampOf(t, vars, "lojinha"); got != registeredBefore {
+		t.Errorf("cadastro_em changed: %q -> %q", registeredBefore, got)
+	}
+	text := out.String()
+	for _, want := range []string{"instance register", "zapgw smoke", "templates"} {
+		if !strings.Contains(text, want) {
+			t.Errorf("the output does not mention %q:\n%s", want, text)
+		}
+	}
+}
+
+func TestRotateInstanceDisplayNumberAloneIsAcceptedOnAnActiveInstance(t *testing.T) {
+	vars := provisionedForRotation(t, "lojinha")
+	if err := storeFromEnvironment(t, vars).ActivateInstance("lojinha"); err != nil {
+		t.Fatalf("ActivateInstance: %v", err)
+	}
+
+	var out bytes.Buffer
+	err := dispatch([]string{"instance", "rotate", "--slug", "lojinha", "--numero-exibido", "+55 11 98888-0000"},
+		&out, fakeEnvironment(vars))
+	if err != nil {
+		t.Fatalf("dispatch: %v", err)
+	}
+	sum, err := storeFromEnvironment(t, vars).SummarizeInstance("lojinha")
+	if err != nil {
+		t.Fatalf("SummarizeInstance: %v", err)
+	}
+	if sum.DisplayNumber != "+55 11 98888-0000" {
+		t.Errorf("DisplayNumber = %q, not swapped", sum.DisplayNumber)
+	}
+	if !sum.Active {
+		t.Error("a label-only swap deactivated the instance")
+	}
+	if sum.PhoneNumberID != "PNID1" {
+		t.Errorf("PhoneNumberID = %q, want untouched PNID1", sum.PhoneNumberID)
+	}
+}
+
+func TestRotateInstanceRefusesNumberFlagsOnAnInstagramInstance(t *testing.T) {
+	vars := instagramProvisionedForRotation(t, "insta-loja", "IGID_SINTETICO")
+
+	var out bytes.Buffer
+	err := dispatch([]string{"instance", "rotate", "--slug", "insta-loja", "--phone-number-id", "PNID2"},
+		&out, fakeEnvironment(vars))
+	if err == nil {
+		t.Fatal("--phone-number-id was accepted on an instagram instance")
+	}
+	i := instanceFromEnvironment(t, vars, "insta-loja")
+	if i.PhoneNumberID != "" {
+		t.Errorf("PhoneNumberID = %q written on an instagram instance", i.PhoneNumberID)
+	}
+}
+
+func TestRotateInstanceRefusesAMalformedDisplayNumber(t *testing.T) {
+	vars := provisionedForRotation(t, "lojinha")
+	var out bytes.Buffer
+	err := dispatch([]string{"instance", "rotate", "--slug", "lojinha", "--numero-exibido", "11 98888"},
+		&out, fakeEnvironment(vars))
+	if err == nil {
+		t.Fatal("a malformed numero_exibido was accepted")
+	}
+}
