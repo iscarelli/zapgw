@@ -2,7 +2,7 @@
 
 One line per version shipped, in the same commit as the bump. The entry states the **effect**, not the diff.
 
-## Unreleased
+## v0.81.0 — 2026-12-09
 
 - **Copy the WhatsApp business profile from another phone number onto an instance** (T-275) — new `zapgw instance copy-profile --slug <slug> --from-phone-number-id <id>` reads the origin's profile and writes onto the instance's recorded number only the fields that came non-empty (about, address, description, email, websites, vertical), and copies the picture through the existing resumable upload (HTTPS, strict TLS); a picture failure keeps the texts and exits non-zero. Whatsapp only; same id as recorded or an instagram instance is refused before any Meta call. `instance rotate --phone-number-id` now prints the optional copy-profile line with the real old id. `outbound.ProfileNode` exported so the node rule has one source. Recipe in `docs/ONBOARDING-META.md`. _Completed 2026-12-09 15:00._
 
