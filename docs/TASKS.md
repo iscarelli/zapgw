@@ -493,6 +493,7 @@ instancias foram rotacionadas. Duas licoes que custaram na hora e valem alem des
 > A fila do periodo privado esta em `iscarelli/zapgw-dev`, congelada. Tarefa nova nasce aqui.
 
 ## [ ] T-274  Swap the phone number of an existing WhatsApp instance (`instance rotate` gains the number identifiers)
+Vikunja: 4307
 Why:     um consumidor trocou de chip; hoje a unica saida e' instancia nova + consumidor novo (token
          novo) ou reabrir o cadastro e fazer o consumidor reenviar TODAS as credenciais. Dono
          (2026-12-09): "construa uma forma de trocar o numero de uma instancia, pode acontecer em outra."
