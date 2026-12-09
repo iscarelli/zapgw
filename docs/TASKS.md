@@ -492,59 +492,6 @@ instancias foram rotacionadas. Duas licoes que custaram na hora e valem alem des
 
 > A fila do periodo privado esta em `iscarelli/zapgw-dev`, congelada. Tarefa nova nasce aqui.
 
-## [ ] T-274  Swap the phone number of an existing WhatsApp instance (`instance rotate` gains the number identifiers)
-Vikunja: 4307
-Why:     um consumidor trocou de chip; hoje a unica saida e' instancia nova + consumidor novo (token
-         novo) ou reabrir o cadastro e fazer o consumidor reenviar TODAS as credenciais. Dono
-         (2026-12-09): "construa uma forma de trocar o numero de uma instancia, pode acontecer em outra."
-Files:   cmd/zapgw/provision.go (rotateInstance), internal/config/store.go (Rotation, RotateInstance),
-         cmd/zapgw/menu.go (item 7, se precisar de campo novo), testes ao lado
-         (cmd/zapgw/provision_test.go, internal/config/*_test.go), docs/ONBOARDING-META.md (receita),
-         docs/CHANGELOG.md
-Do:      1. `zapgw instance rotate` ganha tres FLAGS (identificadores, nao segredos — mesma classe do
-            `--ig-id` ja existente): `--phone-number-id`, `--waba-id`, `--numero-exibido`. Criterio de
-            "foi pedido" igual ao `--ig-id`: valor nao vazio apos TrimSpace. Nenhum deles pode ser
-            "limpo".
-         2. So' valem em instancia `whatsapp`: em `instagram`, recusar com erro ANTES de escrever
-            qualquer coluna, reusando `config.ValidateInstanceType` como o `--ig-id` faz no sentido
-            inverso (store.RotateInstance).
-         3. 🔴 Trocar `--phone-number-id` ou `--waba-id` EXIGE a instancia PAUSADA (`ativo = 0`). Ativa
-            -> erro que manda rodar `zapgw instance pause --slug <slug>` primeiro, e nada e' escrito.
-            Motivo: o numero novo nao foi provado; o unico caminho de volta a `ativo = 1` continua
-            sendo `zapgw smoke` (store.ActivateInstance) — NAO abrir segunda porta de ativacao.
-            `--numero-exibido` sozinho (so' rotulo) nao exige pausa.
-            A checagem de `ativo` e a escrita ficam na MESMA transacao do store (nao "le, depois
-            escreve" em duas idas).
-         4. Os segredos (app_secret, token_envio, verify_token, segredo_entrega, callback_url) ficam
-            INTACTOS se nao vierem no ambiente — a regra atual do rotate, sem mudanca. A janela de
-            cadastro (`cadastro_em`) NAO e' tocada.
-         5. Saida do comando, quando o numero mudou, imprime a sequencia na ORDEM certa (sem valores):
-            (a) o numero ANTIGO sai do ar na Meta ANTES desta troca — `instance deregister` (ou o nome
-                real do subcomando em provision.go:937) usa o phone_number_id gravado, entao depois da
-                troca ele ja' aponta para o novo; se o antigo nao foi tirado, dizer que agora so' pelo
-                painel da Meta;
-            (b) `zapgw instance register --slug <slug> --pin-arquivo <arquivo>` para o numero novo;
-            (c) `zapgw smoke --slug <slug> --destino <E.164>` reativa;
-            (d) se o `waba_id` mudou: templates sao da WABA — os da antiga nao existem na nova.
-            Confira na leitura de provision.go:895-1000 se (a) e (b) correspondem ao que os
-            comandos realmente fazem; se algum nao corresponder, escreva o que corresponde e
-            diga no relatorio.
-         6. Mensagem de "nada para trocar" passa a citar as tres flags novas.
-         7. Receita "trocar o numero de uma instancia" em docs/ONBOARDING-META.md (onde o
-            `instance rotate` ja' aparece), com slug SINTETICO (`lojinha`) — nada de cliente real.
-         Verificar (e dizer no relatorio) se algum cache em memoria do servidor guarda
-         phone_number_id/waba_id por slug (ex.: internal/outbound/watchdog.go) e precisaria de
-         restart; se sim, a saida do comando diz isso.
-Verify:  CGO_ENABLED=0 go build ./... && go test ./... && go vet ./... && gofmt -l cmd internal (vazio).
-         Testes novos que precisam existir e ter FALHADO antes do codigo:
-         - instancia ATIVA + `--phone-number-id` -> erro citando `instance pause`, e o phone_number_id
-           gravado continua o antigo;
-         - instancia PAUSADA + `--phone-number-id X --waba-id Y --numero-exibido Z` -> os tres trocados,
-           `ativo` continua 0, app_secret/token_envio continuam registrados (SummarizeInstance), e
-           `cadastro_em` inalterado;
-         - `--numero-exibido` sozinho em instancia ativa -> aceito, continua ativa;
-         - instancia `instagram` + `--phone-number-id` -> recusado, nada escrito.
-
 ## [ ] T-248  Seven response keys and literals still Portuguese in code, among English siblings
 After:   DECIDIDO em 2026-09-19 — opcao (1): renomear TUDO de uma vez, bump MINOR, aviso aos dois
          consumidores ANTES do deploy (o dono manda o texto; sem canal). Segurada por ORCAMENTO

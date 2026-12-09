@@ -538,6 +538,12 @@ func rotateInstance(args []string, out io.Writer, env environment) error {
 	// an error on a whatsapp instance (see the validation right below,
 	// which REUSES config.ValidateInstanceType).
 	igID := fs.String("ig-id", "", "new ig_id (Instagram-scoped Business Account ID) of the instance; an identifier, not a secret. Only applies to a --tipo instagram instance — refused with an error on a whatsapp instance")
+	// T-274: the phone number's identifiers — IDENTIFIERS, not secrets, so
+	// flags (same class as --ig-id). Whatsapp instances only; swapping
+	// --phone-number-id or --waba-id requires the instance to be PAUSED.
+	phoneNumberID := fs.String("phone-number-id", "", "new phone_number_id (the consumer changed SIM). whatsapp instances only; the instance must be PAUSED first (`zapgw instance pause`)")
+	wabaID := fs.String("waba-id", "", "new waba_id. whatsapp instances only; the instance must be PAUSED first (`zapgw instance pause`)")
+	displayNumber := fs.String("numero-exibido", "", "new display number, e.g. \"+55 11 99999-0000\". whatsapp instances only; a label, so it does not require a pause")
 	if keepGoing, err := parseFlags(fs, args); err != nil || !keepGoing {
 		return err
 	}
@@ -618,10 +624,32 @@ func rotateInstance(args []string, out io.Writer, env environment) error {
 		swapped = append(swapped, "--ig-id")
 	}
 
+	// Same criterion as --ig-id: non-empty after TrimSpace; none of the
+	// three can be "cleared".
+	for _, n := range []struct {
+		flag  string
+		raw   *string
+		field **string
+	}{
+		{"--phone-number-id", phoneNumberID, &r.PhoneNumberID},
+		{"--waba-id", wabaID, &r.WabaID},
+		{"--numero-exibido", displayNumber, &r.DisplayNumber},
+	} {
+		if value := strings.TrimSpace(*n.raw); value != "" {
+			*n.field = &value
+			swapped = append(swapped, n.flag)
+		}
+	}
+	if r.DisplayNumber != nil {
+		if err := config.ValidateDisplayNumber(*r.DisplayNumber); err != nil {
+			return fmt.Errorf("zapgw: --numero-exibido: %w", err)
+		}
+	}
+
 	if len(swapped) == 0 {
 		return errors.New("zapgw: nothing to swap — set ZAPGW_APP_SECRET, ZAPGW_VERIFY_TOKEN," +
 			" " + envSendTokenNew + " or " + envDeliverySecretNew +
-			" in the environment, and/or pass --callback-url or --ig-id." +
+			" in the environment, and/or pass --callback-url, --ig-id, --phone-number-id, --waba-id or --numero-exibido." +
 			" Rotating nothing and printing success would leave you thinking the real secret is already on the gateway")
 	}
 	// The SAME function the store calls — not a second rule (two rules
@@ -646,6 +674,11 @@ func rotateInstance(args []string, out io.Writer, env environment) error {
 	defer func() { _ = store.Close() }()
 
 	if err := store.RotateInstance(who, r); err != nil {
+		if errors.Is(err, config.ErrInstanceMustBePaused) {
+			return fmt.Errorf("zapgw: instance %q is ACTIVE: swapping --phone-number-id or --waba-id needs it paused first"+
+				" (the new number is unproven, and `zapgw smoke` is the only way back to active)."+
+				" Run `zapgw instance pause --slug %s` and repeat. Nothing was written", who, who)
+		}
 		return fmt.Errorf("zapgw: rotate instance %q: %w", who, err)
 	}
 
@@ -665,6 +698,20 @@ func rotateInstance(args []string, out io.Writer, env environment) error {
 		// GET.
 		fmt.Fprintf(out, "watch out for verify_token: swapping it here does NOT break any traffic today — it is only used on the verification GET."+
 			" The rejection shows up weeks later, the first time someone re-saves the callback URL in Meta's panel with the old value.\n")
+	}
+	if r.PhoneNumberID != nil || r.WabaID != nil {
+		// T-274: the sequence, in the order it has to happen. `deregister`
+		// and `register` both read the phone_number_id recorded NOW, so
+		// the OLD number had to come off the air BEFORE this swap.
+		fmt.Fprintf(out, "phone number swapped; the instance stays PAUSED. Next, in this order:\n")
+		fmt.Fprintf(out, "  1. the OLD number should already be off the air at Meta (`zapgw instance deregister` reads the phone_number_id"+
+			" recorded in the database, which is now the NEW one). If it was not, it can only be done in Meta's panel now.\n")
+		fmt.Fprintf(out, "  2. zapgw instance register --slug %s --pin-arquivo <file>   (registers the NEW number)\n", who)
+		fmt.Fprintf(out, "  3. zapgw smoke --slug %s --destino <E.164>   (proves a send and reactivates the instance)\n", who)
+		if r.WabaID != nil {
+			fmt.Fprintf(out, "  4. waba_id changed: message templates belong to the WABA — the old WABA's templates do NOT exist in the new one; recreate them.\n")
+		}
+		fmt.Fprintf(out, "no gateway restart is needed: instances are read from the database on every request (only the token-health verdict of the old number may linger until the next watchdog pass).\n")
 	}
 	return nil
 }
