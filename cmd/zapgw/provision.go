@@ -718,8 +718,12 @@ func rotateInstance(args []string, out io.Writer, env environment) error {
 		// and `register` both read the phone_number_id recorded NOW, so
 		// the OLD number had to come off the air BEFORE this swap.
 		fmt.Fprintf(out, "phone number swapped; the instance stays PAUSED. Next, in this order:\n")
-		fmt.Fprintf(out, "  1. the OLD number should already be off the air at Meta (`zapgw instance deregister` reads the phone_number_id"+
-			" recorded in the database, which is now the NEW one). If it was not, it can only be done in Meta's panel now.\n")
+		fmt.Fprintf(out, "  1. the OLD number should be off the air at Meta (plain `zapgw instance deregister` reads the phone_number_id"+
+			" recorded in the database, which is now the NEW one).\n")
+		if oldPhoneNumberID != "" && oldPhoneNumberID != *r.PhoneNumberID {
+			fmt.Fprintf(out, "     If it was not yet:  zapgw instance deregister --slug %s --phone-number-id %s --confirmo %s\n",
+				who, oldPhoneNumberID, oldPhoneNumberID)
+		}
 		fmt.Fprintf(out, "  2. zapgw instance register --slug %s --pin-arquivo <file>   (registers the NEW number)\n", who)
 		fmt.Fprintf(out, "  3. zapgw smoke --slug %s --destino <E.164>   (proves a send and reactivates the instance)\n", who)
 		if oldPhoneNumberID != "" && oldPhoneNumberID != *r.PhoneNumberID {
@@ -1000,7 +1004,9 @@ func deregisterInstance(args []string, out io.Writer, env environment) error {
 	fs := flag.NewFlagSet("instance deregister", flag.ContinueOnError)
 	fs.SetOutput(out)
 	slug := fs.String("slug", "", "instance to take OFF THE AIR at Meta. REQUIRED")
-	confirm := fs.String("confirmo", "", "type the slug AGAIN to confirm. There is no -y")
+	confirm := fs.String("confirmo", "", "type the slug AGAIN to confirm (with --phone-number-id: the id again). There is no -y")
+	otherNumber := fs.String("phone-number-id", "", "take THIS number off the air instead of the one recorded"+
+		" (an old number left behind by `instance rotate --phone-number-id`). Optional")
 	if keepGoing, err := parseFlags(fs, args); err != nil || !keepGoing {
 		return err
 	}
@@ -1008,6 +1014,9 @@ func deregisterInstance(args []string, out io.Writer, env environment) error {
 	who := strings.TrimSpace(*slug)
 	if who == "" {
 		return errors.New("zapgw: --slug is required (use `zapgw instance list` to see the slugs)")
+	}
+	if other := strings.TrimSpace(*otherNumber); other != "" {
+		return deregisterOtherNumber(who, other, strings.TrimSpace(*confirm), out, env)
 	}
 	if strings.TrimSpace(*confirm) != who {
 		return fmt.Errorf("zapgw: deregistering %q TAKES THE PRODUCTION NUMBER OFF THE AIR at Meta — no message"+
@@ -1028,6 +1037,37 @@ func deregisterInstance(args []string, out io.Writer, env environment) error {
 		" through it now.\n", who)
 	fmt.Fprintf(out, "this did NOT delete anything here on the gateway: the row is still in the database. To turn it back on, register"+
 		" it again with a pin:  zapgw instance register --slug %s\n", who)
+	return nil
+}
+
+// deregisterOtherNumber is the `--phone-number-id` form (T-276): it takes a
+// number that is NOT the instance's recorded one off the air (the old
+// number after a swap), with the instance's send token. Confirmation is
+// the id retyped, not the slug, and the id equal to the recorded one is
+// refused. Every refusal happens before the network; the database and the
+// instance's `ativo` are never touched.
+func deregisterOtherNumber(who, other, confirm string, out io.Writer, env environment) error {
+	if !meta.PhoneNumberIDValid(other) {
+		return fmt.Errorf("zapgw: --phone-number-id: %w", meta.ErrInvalidPhoneNumberID)
+	}
+	if confirm != other {
+		return fmt.Errorf("zapgw: deregistering %s TAKES THAT NUMBER OFF THE AIR at Meta — what arrives on it is dropped"+
+			" in silence. Because it is not the number recorded on %q, retype the ID (not the slug) in --confirmo:"+
+			"  zapgw instance deregister --slug %s --phone-number-id %s --confirmo %s", other, who, who, other, other)
+	}
+	inst, client, err := instanceForTalkingToMeta(env, who)
+	if err != nil {
+		return err
+	}
+	if other == inst.PhoneNumberID {
+		return fmt.Errorf("zapgw: %s is the number recorded on %q: use the form without --phone-number-id"+
+			" (confirmed with the slug)", other, who)
+	}
+	if err := client.Deregister(context.Background(), other, inst.SendToken); err != nil {
+		return fmt.Errorf("zapgw: deregister %s with Meta: %w", other, err)
+	}
+	fmt.Fprintf(out, "number %s DEREGISTERED at Meta — it is OFF THE AIR.\n", other)
+	fmt.Fprintf(out, "the number recorded on instance %q was NOT affected, and nothing was changed on the gateway.\n", who)
 	return nil
 }
 

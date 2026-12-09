@@ -3101,3 +3101,71 @@ func TestRotateInstanceRefusesAMalformedDisplayNumber(t *testing.T) {
 		t.Fatal("a malformed numero_exibido was accepted")
 	}
 }
+
+// --- T-276: `instance deregister --phone-number-id` -------------------------------
+
+func TestDeregisterOtherNumberPostsOnThatNumberNotTheRecordedOne(t *testing.T) {
+	vars, requests := registrationScenario(t)
+
+	var out bytes.Buffer
+	err := dispatch([]string{"instance", "deregister", "--slug", "lojinha",
+		"--phone-number-id", "PNID_OLD", "--confirmo", "PNID_OLD"}, &out, fakeEnvironment(vars))
+	if err != nil {
+		t.Fatalf("dispatch: %v\n%s", err, out.String())
+	}
+	if len(*requests) != 1 || !strings.HasSuffix((*requests)[0].path, "/PNID_OLD/deregister") {
+		t.Fatalf("requests = %+v, want one POST to /PNID_OLD/deregister", *requests)
+	}
+	if !strings.Contains(out.String(), "PNID_OLD") || !strings.Contains(out.String(), "NOT affected") {
+		t.Errorf("the output does not say which id went off the air and that the recorded number was untouched:\n%s", out.String())
+	}
+}
+
+func TestDeregisterOtherNumberConfirmedWithTheSlugFailsWithoutTouchingTheNetwork(t *testing.T) {
+	vars, requests := registrationScenario(t)
+
+	var out bytes.Buffer
+	err := dispatch([]string{"instance", "deregister", "--slug", "lojinha",
+		"--phone-number-id", "PNID_OLD", "--confirmo", "lojinha"}, &out, fakeEnvironment(vars))
+	if err == nil {
+		t.Fatal("deregistering another number confirmed with the slug was accepted")
+	}
+	if !strings.Contains(err.Error(), "PNID_OLD") {
+		t.Errorf("the message does not say the id has to be retyped: %v", err)
+	}
+	if len(*requests) != 0 {
+		t.Errorf("calls to Meta = %d, want 0", len(*requests))
+	}
+}
+
+func TestDeregisterOtherNumberEqualToTheRecordedOneIsRefused(t *testing.T) {
+	vars, requests := registrationScenario(t)
+
+	var out bytes.Buffer
+	err := dispatch([]string{"instance", "deregister", "--slug", "lojinha",
+		"--phone-number-id", "PNID1", "--confirmo", "PNID1"}, &out, fakeEnvironment(vars))
+	if err == nil {
+		t.Fatal("deregistering the recorded id through --phone-number-id was accepted")
+	}
+	if !strings.Contains(err.Error(), "without --phone-number-id") {
+		t.Errorf("the message does not point to the form without the flag: %v", err)
+	}
+	if len(*requests) != 0 {
+		t.Errorf("calls to Meta = %d, want 0", len(*requests))
+	}
+}
+
+func TestRotatePhoneNumberPrintsTheDeregisterLineWithTheOldID(t *testing.T) {
+	vars := provisionedForRotation(t, "lojinha")
+
+	var out bytes.Buffer
+	err := dispatch([]string{"instance", "rotate", "--slug", "lojinha", "--phone-number-id", "PNID2"},
+		&out, fakeEnvironment(vars))
+	if err != nil {
+		t.Fatalf("dispatch: %v", err)
+	}
+	want := "zapgw instance deregister --slug lojinha --phone-number-id PNID1 --confirmo PNID1"
+	if !strings.Contains(out.String(), want) {
+		t.Errorf("the output does not carry %q:\n%s", want, out.String())
+	}
+}
