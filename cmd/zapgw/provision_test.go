@@ -3169,3 +3169,50 @@ func TestRotatePhoneNumberPrintsTheDeregisterLineWithTheOldID(t *testing.T) {
 		t.Errorf("the output does not carry %q:\n%s", want, out.String())
 	}
 }
+
+// --- T-277: deregistering a number Meta says is already deleted ------------------
+
+// deregisterScenarioFailingWith is registrationScenario with the Graph base
+// swapped for a fake that answers every call with a 400 carrying metaBody.
+func deregisterScenarioFailingWith(t *testing.T, metaBody string) map[string]string {
+	t.Helper()
+	vars, _ := registrationScenario(t)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusBadRequest)
+		_, _ = w.Write([]byte(metaBody))
+	}))
+	t.Cleanup(srv.Close)
+	vars["ZAPGW_GRAPH_BASE"] = srv.URL
+	return vars
+}
+
+func TestDeregisterOtherNumberAlreadyDeletedIsSuccess(t *testing.T) {
+	vars := deregisterScenarioFailingWith(t,
+		`{"error":{"code":33,"message":"(#33) The requested phone number has been deleted."}}`)
+
+	var out bytes.Buffer
+	err := dispatch([]string{"instance", "deregister", "--slug", "lojinha",
+		"--phone-number-id", "PNID_OLD", "--confirmo", "PNID_OLD"}, &out, fakeEnvironment(vars))
+	if err != nil {
+		t.Fatalf("an already-deleted number was treated as failure: %v\n%s", err, out.String())
+	}
+	if !strings.Contains(out.String(), "PNID_OLD") || !strings.Contains(out.String(), "already") {
+		t.Errorf("the output does not say the number was already deleted:\n%s", out.String())
+	}
+}
+
+func TestDeregisterOtherNumberCode33WithoutDeletedMessageStaysAnError(t *testing.T) {
+	vars := deregisterScenarioFailingWith(t,
+		`{"error":{"code":33,"message":"(#33) Object with ID 'PNID_OLD' does not exist, cannot be loaded due to missing permissions"}}`)
+
+	var out bytes.Buffer
+	err := dispatch([]string{"instance", "deregister", "--slug", "lojinha",
+		"--phone-number-id", "PNID_OLD", "--confirmo", "PNID_OLD"}, &out, fakeEnvironment(vars))
+	if err == nil {
+		t.Fatalf("a permission failure (code 33) was swallowed as success:\n%s", out.String())
+	}
+	if !strings.Contains(err.Error(), "deregister PNID_OLD with Meta") {
+		t.Errorf("the error lost its usual message: %v", err)
+	}
+}

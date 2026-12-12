@@ -121,6 +121,8 @@ Example with the synthetic slug `lojinha`, in this order:
    `zapgw instance deregister --slug lojinha --phone-number-id <old> --confirmo <old>` (the confirmation is the
    id retyped, not the slug; the id recorded on the instance is refused there; nothing on the gateway changes).
    `instance rotate` prints this line with the real old id.
+   If Meta answers that the number "has been deleted" (code 33), that is success: it is already off the air
+   and the command exits 0. Code 33 with a missing-permissions message stays an error.
 2. `zapgw instance pause --slug lojinha`. Swapping `--phone-number-id` or `--waba-id` on an ACTIVE instance
    is refused, and nothing is written: the new number is unproven, and `zapgw smoke` stays the only way back
    to active.

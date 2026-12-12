@@ -1064,6 +1064,14 @@ func deregisterOtherNumber(who, other, confirm string, out io.Writer, env enviro
 			" (confirmed with the slug)", other, who)
 	}
 	if err := client.Deregister(context.Background(), other, inst.SendToken); err != nil {
+		// T-277: code 33 WITH "has been deleted" is the desired state, not a
+		// failure. Code 33 alone also means "no such object / missing
+		// permission" (token without access to that id) and stays an error.
+		var me *meta.MetaError
+		if errors.As(err, &me) && me.MetaCode == 33 && strings.Contains(strings.ToLower(me.Message), "has been deleted") {
+			fmt.Fprintf(out, "Meta reports number %s is already deleted — there is nothing to take off the air.\n", other)
+			return nil
+		}
 		return fmt.Errorf("zapgw: deregister %s with Meta: %w", other, err)
 	}
 	fmt.Fprintf(out, "number %s DEREGISTERED at Meta — it is OFF THE AIR.\n", other)
