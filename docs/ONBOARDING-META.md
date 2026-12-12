@@ -121,6 +121,8 @@ Example with the synthetic slug `lojinha`, in this order:
    `zapgw instance deregister --slug lojinha --phone-number-id <old> --confirmo <old>` (the confirmation is the
    id retyped, not the slug; the id recorded on the instance is refused there; nothing on the gateway changes).
    `instance rotate` prints this line with the real old id.
+   If Meta answers that the number "has been deleted" (code 33), that is success: it is already off the air
+   and the command exits 0. Code 33 with a missing-permissions message stays an error.
 2. `zapgw instance pause --slug lojinha`. Swapping `--phone-number-id` or `--waba-id` on an ACTIVE instance
    is refused, and nothing is written: the new number is unproven, and `zapgw smoke` stays the only way back
    to active.
@@ -129,6 +131,8 @@ Example with the synthetic slug `lojinha`, in this order:
    label and needs no pause). Whatsapp instances only. The secrets and the registration window are untouched.
 4. `zapgw instance register --slug lojinha --pin-arquivo <file>` registers the NEW number.
 5. `zapgw smoke --slug lojinha --destino <E.164>` proves a send and reactivates.
+   The destination must have messaged the instance in the last 24h (the smoke sends free text); the instance
+   activates when Meta ACCEPTS the send, even if delivery then fails with 131047.
 6. **Optional:** copy the business profile (picture, description, address, email, websites, vertical) from the
    old number onto the new one: `zapgw instance copy-profile --slug lojinha --from-phone-number-id <old>`.
    `instance rotate` prints this line with the real old id, because nobody has it at hand afterwards. Only the
