@@ -61,8 +61,10 @@ func smoke(args []string, out io.Writer, env environment) error {
 	slug := fs.String("slug", "", "instance to prove and activate")
 	// NO DEFAULT, on purpose: a default here sends a message to the wrong
 	// number, and a sent message cannot be undone.
-	destination := fs.String("destino", "", "who will RECEIVE the test message — number in E.164 (WhatsApp) or IGSID (Instagram, "+
-		"only works if they have sent a message in the last 24h). REQUIRED")
+	destination := fs.String("destino", "", "who will RECEIVE the test message — number in E.164 (WhatsApp) or IGSID (Instagram). "+
+		"On BOTH channels the message is only delivered if they sent a message to the instance in the last 24h "+
+		"(the smoke sends free text, not a template). The instance is activated when Meta ACCEPTS the send, "+
+		"even if delivery fails later with 131047 — an activation with an undelivered message is not a defect. REQUIRED")
 	if keepGoing, err := parseFlags(fs, args); err != nil || !keepGoing {
 		return err
 	}

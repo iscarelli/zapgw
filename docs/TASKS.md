@@ -492,15 +492,6 @@ instancias foram rotacionadas. Duas licoes que custaram na hora e valem alem des
 
 > A fila do periodo privado esta em `iscarelli/zapgw-dev`, congelada. Tarefa nova nasce aqui.
 
-## [ ] T-278  Smoke help: a WhatsApp destination needs a message in the last 24h too
-Why:     o smoke manda texto livre; em 09/12 a mensagem do smoke da Pingo não chegou (131047) porque o destino nunca tinha escrito para o número novo, e a ajuda só avisa isso para Instagram.
-Vikunja: 4358
-Files:   cmd/zapgw/smoke.go (flag `--destino`, ~linha 64), docs/ONBOARDING-META.md se descrever o smoke
-Do:      Reescrever a ajuda de `--destino` para dizer que, nos DOIS canais, a mensagem só é entregue se o destino tiver mandado mensagem para a instância nas últimas 24h (o smoke envia texto livre, não template).
-         Deixar claro que a instância é ativada quando a Meta ACEITA o envio, mesmo que a entrega falhe depois com 131047 — então uma ativação com a mensagem não entregue não é defeito.
-         Só texto: não mudar comportamento.
-Verify:  `go run ./cmd/zapgw smoke -h 2>&1 | grep -i 24h` mostra a linha nova cobrindo WhatsApp; os quatro comandos do Verify do CLAUDE.md.
-
 ## [ ] T-248  Seven response keys and literals still Portuguese in code, among English siblings
 After:   DECIDIDO em 2026-09-19 — opcao (1): renomear TUDO de uma vez, bump MINOR, aviso aos dois
          consumidores ANTES do deploy (o dono manda o texto; sem canal). Segurada por ORCAMENTO

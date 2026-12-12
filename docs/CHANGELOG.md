@@ -5,6 +5,7 @@ One line per version shipped, in the same commit as the bump. The entry states t
 ## Unreleased
 
 - **Deregister of another number treats "already deleted" as success** (T-277) — `instance deregister --phone-number-id` now exits 0 with a note when Meta answers code 33 with "has been deleted"; code 33 with a missing-permissions message stays an error. Recipe line in `docs/ONBOARDING-META.md`. _Completed 2026-12-12 10:00._
+- **Smoke help: a WhatsApp destination needs a message in the last 24h too** (T-278) — the `--destino` help now says that on both channels delivery needs the destination to have messaged the instance in the last 24h, and that activation happens when Meta accepts the send even if delivery later fails with 131047. Text only; one line in `docs/ONBOARDING-META.md`. _Completed 2026-12-12 10:30._
 
 ## v0.82.0 — 2026-12-09
 

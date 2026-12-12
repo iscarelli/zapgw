@@ -131,6 +131,8 @@ Example with the synthetic slug `lojinha`, in this order:
    label and needs no pause). Whatsapp instances only. The secrets and the registration window are untouched.
 4. `zapgw instance register --slug lojinha --pin-arquivo <file>` registers the NEW number.
 5. `zapgw smoke --slug lojinha --destino <E.164>` proves a send and reactivates.
+   The destination must have messaged the instance in the last 24h (the smoke sends free text); the instance
+   activates when Meta ACCEPTS the send, even if delivery then fails with 131047.
 6. **Optional:** copy the business profile (picture, description, address, email, websites, vertical) from the
    old number onto the new one: `zapgw instance copy-profile --slug lojinha --from-phone-number-id <old>`.
    `instance rotate` prints this line with the real old id, because nobody has it at hand afterwards. Only the
