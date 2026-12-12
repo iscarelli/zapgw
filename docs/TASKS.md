@@ -492,6 +492,25 @@ instancias foram rotacionadas. Duas licoes que custaram na hora e valem alem des
 
 > A fila do periodo privado esta em `iscarelli/zapgw-dev`, congelada. Tarefa nova nasce aqui.
 
+## [ ] T-277  Deregister of another number treats "already deleted" as success
+Why:     em 09/12 o deregister do número antigo da Pingo saiu com código 1, mas a Meta respondeu que o número já tinha sido apagado — o estado desejado; numa próxima troca isso parece falha sem ser.
+Vikunja: 4357
+Files:   cmd/zapgw/provision.go (`deregisterOtherNumber`, ~linha 1049), o teste dela em cmd/zapgw/, docs/ONBOARDING-META.md (receita do deregister)
+Do:      Em `deregisterOtherNumber`, quando `client.Deregister` falhar com um `*meta.MetaError` (use `errors.As`) cujo `MetaCode == 33` E cujo `Message` contenha "has been deleted" (comparação case-insensitive), NÃO retornar erro: imprimir em `out` uma linha dizendo que a Meta informa que o número `<id>` já foi apagado, então não há nada a tirar do ar, e retornar nil.
+         O código 33 SOZINHO não basta: ele também significa "objeto não existe ou falta permissão" (token sem acesso àquele id) — esse caso continua sendo erro, com a mesma mensagem de hoje.
+         Só a forma com `--phone-number-id` muda; o deregister do número gravado fica como está.
+         Na receita do ONBOARDING-META.md, uma linha dizendo que "already deleted" é sucesso.
+Verify:  Teste novo (escrito antes, falhando antes da mudança) com Meta falsa respondendo `{"error":{"code":33,"message":"(#33) The requested phone number has been deleted."}}` → retorno nil e a linha impressa; outro teste com code 33 e mensagem de permissão ("Object with ID ... does not exist, cannot be loaded due to missing permissions") → continua erro. Depois os quatro comandos do Verify do CLAUDE.md.
+
+## [ ] T-278  Smoke help: a WhatsApp destination needs a message in the last 24h too
+Why:     o smoke manda texto livre; em 09/12 a mensagem do smoke da Pingo não chegou (131047) porque o destino nunca tinha escrito para o número novo, e a ajuda só avisa isso para Instagram.
+Vikunja: 4358
+Files:   cmd/zapgw/smoke.go (flag `--destino`, ~linha 64), docs/ONBOARDING-META.md se descrever o smoke
+Do:      Reescrever a ajuda de `--destino` para dizer que, nos DOIS canais, a mensagem só é entregue se o destino tiver mandado mensagem para a instância nas últimas 24h (o smoke envia texto livre, não template).
+         Deixar claro que a instância é ativada quando a Meta ACEITA o envio, mesmo que a entrega falhe depois com 131047 — então uma ativação com a mensagem não entregue não é defeito.
+         Só texto: não mudar comportamento.
+Verify:  `go run ./cmd/zapgw smoke -h 2>&1 | grep -i 24h` mostra a linha nova cobrindo WhatsApp; os quatro comandos do Verify do CLAUDE.md.
+
 ## [ ] T-248  Seven response keys and literals still Portuguese in code, among English siblings
 After:   DECIDIDO em 2026-09-19 — opcao (1): renomear TUDO de uma vez, bump MINOR, aviso aos dois
          consumidores ANTES do deploy (o dono manda o texto; sem canal). Segurada por ORCAMENTO
