@@ -2,6 +2,10 @@
 
 One line per version shipped, in the same commit as the bump. The entry states the **effect**, not the diff.
 
+## Unreleased
+
+- **Update the Go toolchain, the modules and the CI actions** (T-279) — `go` line 1.26.5 to 1.26.12, `modernc.org/sqlite` v1.54.0 to v1.64.0 plus the indirect modules, `actions/checkout` v4 to v7 and `actions/setup-go` v5 to v7. _Completed 2026-12-13 12:00._
+
 ## v0.83.0 — 2026-12-12
 
 - **Deregister of another number treats "already deleted" as success** (T-277) — `instance deregister --phone-number-id` now exits 0 with a note when Meta answers code 33 with "has been deleted"; code 33 with a missing-permissions message stays an error. Recipe line in `docs/ONBOARDING-META.md`. _Completed 2026-12-12 10:00._
