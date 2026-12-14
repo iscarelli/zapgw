@@ -2,7 +2,7 @@
 
 One line per version shipped, in the same commit as the bump. The entry states the **effect**, not the diff.
 
-## Unreleased
+## v0.84.0 — 2026-12-14
 
 - **Delivery and picture-download clients do not follow redirects** (T-281) — a 3xx from the consumer is now the final answer (classified as an unexpected status: alarm, event not redelivered) instead of re-POSTing the signed body to another host; the `copy-profile` picture client has a 60s timeout and refuses a redirect to a non-https URL or past 3 hops. _Completed 2026-12-13 14:00._
 - **HTTP server timeouts against slow clients** (T-280) — the server is now an `http.Server` with `ReadHeaderTimeout` 10s and `IdleTimeout` 120s (no global `ReadTimeout`/`WriteTimeout`: media uploads run for minutes), and the inbound handler gives a client 30s to deliver the body, so a client that drips or never sends it no longer holds the connection. _Completed 2026-12-13 13:00._
