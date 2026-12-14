@@ -492,6 +492,23 @@ instancias foram rotacionadas. Duas licoes que custaram na hora e valem alem des
 
 > A fila do periodo privado esta em `iscarelli/zapgw-dev`, congelada. Tarefa nova nasce aqui.
 
+## [ ] T-280  HTTP server timeouts against slow clients
+Why:     análise de segurança de 13/12: `cmd/zapgw/main.go:683` usa `http.ListenAndServe` sem `http.Server`, então não há timeout nenhum; qualquer um que alcance a porta (a rota `/v1/inbound/{slug}` é pública pelo túnel) segura conexões indefinidamente mandando cabeçalho ou corpo a conta-gotas, sem precisar de token nem assinatura.
+Vikunja: 4383
+Files:   cmd/zapgw/main.go, internal/inbound/handler.go (~linha 230, antes de `httpx.ReadRaw`), testes em cmd/zapgw/ e internal/inbound/
+Do:      1. Trocar `http.ListenAndServe(address, routes(...))` por um `&http.Server{Addr: address, Handler: routes(...), ReadHeaderTimeout: 10 * time.Second, IdleTimeout: 120 * time.Second}` e `ListenAndServe()`. NÃO definir `ReadTimeout` nem `WriteTimeout` no servidor: `/v1/uploads` e `/v1/media` legitimamente demoram até `mediaDeadline` (5 min, internal/outbound/media_handler.go:62) e um teto global os quebraria.
+         2. No handler de inbound, antes de ler o corpo, `http.NewResponseController(w).SetReadDeadline(time.Now().Add(30 * time.Second))` (ignorar o erro `http.ErrNotSupported`, que só acontece com ResponseWriter de teste). O corpo do webhook tem teto de 1 MiB, e a Meta manda tudo de uma vez.
+         3. Extrair a construção do servidor para uma função pequena (ex.: `newServer(address string, h http.Handler) *http.Server`) para o teste conseguir ler os campos.
+Verify:  Teste novo: `newServer(...)` tem `ReadHeaderTimeout` = 10s e `IdleTimeout` = 120s e `ReadTimeout`/`WriteTimeout` zero. Teste novo em internal/inbound: num `httptest.NewServer` com o handler, um cliente que manda o cabeçalho com `Content-Length: 100` e não manda o corpo recebe erro/fechamento em ~30s — para o teste não demorar 30s, tornar o prazo um campo do handler com default 30s e usar 200ms no teste. Depois os quatro comandos do Verify do CLAUDE.md.
+
+## [ ] T-281  Delivery and picture-download clients do not follow redirects
+Why:     análise de segurança de 13/12: o cliente que entrega ao consumidor (`internal/inbound/deliver.go:126`) segue redirect; um 307/308 do endpoint do consumidor faz o gateway re-POSTar corpo bruto + `X-Zapgw-Signature`/`X-Hub-Signature-256` para outro host, inclusive `http://`, furando a garantia de TLS que o cabeçalho do arquivo promete e que `ValidateCallbackURL` confere só na URL cadastrada. O cliente do `copy-profile` (`cmd/zapgw/copy_profile.go:152`) também segue redirect e não tem timeout.
+Vikunja: 4384
+Files:   internal/inbound/deliver.go, cmd/zapgw/copy_profile.go, testes de ambos
+Do:      1. deliver.go:126: `&http.Client{Transport: transport, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}`. Um 3xx do consumidor vira resposta final com aquele status, e cai na classificação que já existe para status fora de 2xx (conferir qual é e dizer no relatório; NÃO inventar classe nova).
+         2. copy_profile.go:152: `&http.Client{Timeout: 60 * time.Second, CheckRedirect: <recusa redirect cujo destino não seja https, e mais de 3 saltos>}`.
+Verify:  Teste novo em internal/inbound: consumidor TLS de teste que responde 307 para um segundo servidor; o segundo servidor NÃO recebe requisição nenhuma (contador = 0) e a entrega termina com o status 307. Teste novo em cmd/zapgw: download que redireciona de https para http falha sem baixar. Depois os quatro comandos do Verify do CLAUDE.md.
+
 ## [ ] T-248  Seven response keys and literals still Portuguese in code, among English siblings
 After:   DECIDIDO em 2026-09-19 — opcao (1): renomear TUDO de uma vez, bump MINOR, aviso aos dois
          consumidores ANTES do deploy (o dono manda o texto; sem canal). Segurada por ORCAMENTO
