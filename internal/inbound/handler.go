@@ -98,7 +98,16 @@ type Handler struct {
 	// goroutine over the SAME handler. A raw `seq++` here is a data race —
 	// proven with -race — and no sequential test reveals it.
 	seq atomic.Int64
+	// bodyReadTimeout is how long a client has to deliver the whole body
+	// once the headers are in (T-280). The route is public and needs no
+	// token to be reached, so without it a client dripping bytes holds the
+	// connection forever. A field only so a test does not wait 30s.
+	bodyReadTimeout time.Duration
 }
+
+// defaultBodyReadTimeout: Meta sends the webhook body (capped at 1 MiB) in
+// one go, so 30s is far above any legitimate delivery.
+const defaultBodyReadTimeout = 30 * time.Second
 
 func NewHandler(store *config.Store, deliverer *Deliverer, maxBytes int, counter *config.Counter, transit *config.Transit) http.Handler {
 	_, mux := newHandler(store, deliverer, maxBytes, counter, transit, nil, time.Now)
@@ -145,6 +154,7 @@ func newHandler(
 		now:              now,
 		rejections:       newRejectionCounter(largeBodyThreshold, largeBodyWindow),
 		warnedCategories: newUnknownCategoryWarning(),
+		bodyReadTimeout:  defaultBodyReadTimeout,
 	}
 
 	mux := http.NewServeMux()
@@ -226,7 +236,9 @@ func (h *Handler) receive(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// 2. Raw body, with a cap.
+	// 2. Raw body, with a cap AND a deadline (T-280). ErrNotSupported only
+	// happens with a test ResponseWriter, so it is ignored.
+	_ = http.NewResponseController(w).SetReadDeadline(time.Now().Add(h.bodyReadTimeout))
 	raw, err := httpx.ReadRaw(r.Body, h.maxBytes)
 	if err != nil {
 		if errors.Is(err, httpx.ErrBodyTooLarge) {
