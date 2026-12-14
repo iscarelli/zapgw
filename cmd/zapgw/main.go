@@ -680,7 +680,21 @@ func main() {
 		version, counterDays, counter, outbound.AllTypes)
 
 	log.Printf("zapgw listening on %s", address)
-	if err := http.ListenAndServe(address, routes(h, leadership.Require(out), health, templates, media, uploads, state, reads, enrollment, smokeRoute, pauseRoute, blockingRoute, profileRoute, accountHealth, instagramUser, instagramPublish, instagramInsights)); err != nil {
+	if err := newServer(address, routes(h, leadership.Require(out), health, templates, media, uploads, state, reads, enrollment, smokeRoute, pauseRoute, blockingRoute, profileRoute, accountHealth, instagramUser, instagramPublish, instagramInsights)).ListenAndServe(); err != nil {
 		log.Fatalf("zapgw: server crashed: %v", err)
+	}
+}
+
+// newServer builds the HTTP server with the two timeouts that close the
+// slow-client hole (T-280). ReadTimeout and WriteTimeout stay ZERO on
+// purpose: /v1/uploads and /v1/media legitimately run up to mediaDeadline
+// (5 min), and a global cap would break them. The inbound handler sets its
+// own per-request body deadline.
+func newServer(address string, h http.Handler) *http.Server {
+	return &http.Server{
+		Addr:              address,
+		Handler:           h,
+		ReadHeaderTimeout: 10 * time.Second,
+		IdleTimeout:       120 * time.Second,
 	}
 }

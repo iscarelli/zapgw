@@ -4,6 +4,7 @@ One line per version shipped, in the same commit as the bump. The entry states t
 
 ## Unreleased
 
+- **HTTP server timeouts against slow clients** (T-280) — the server is now an `http.Server` with `ReadHeaderTimeout` 10s and `IdleTimeout` 120s (no global `ReadTimeout`/`WriteTimeout`: media uploads run for minutes), and the inbound handler gives a client 30s to deliver the body, so a client that drips or never sends it no longer holds the connection. _Completed 2026-12-13 13:00._
 - **Update the Go toolchain, the modules and the CI actions** (T-279) — `go` line 1.26.5 to 1.26.12, `modernc.org/sqlite` v1.54.0 to v1.64.0 plus the indirect modules, `actions/checkout` v4 to v7 and `actions/setup-go` v5 to v7. _Completed 2026-12-13 12:00._
 
 ## v0.83.0 — 2026-12-12
