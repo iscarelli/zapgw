@@ -492,6 +492,16 @@ instancias foram rotacionadas. Duas licoes que custaram na hora e valem alem des
 
 > A fila do periodo privado esta em `iscarelli/zapgw-dev`, congelada. Tarefa nova nasce aqui.
 
+## [ ] T-279  Update the Go toolchain, the modules and the CI actions
+Why:     análise de segurança de 13/12: o go.mod fixa go 1.26.5 (sete patches atrás do 1.26.12, e patch de Go é quase sempre correção de segurança da stdlib), 16 módulos têm versão nova e o CI usa actions/checkout@v4 e setup-go@v5 (atuais: v7).
+Vikunja: 4382
+Files:   go.mod, go.sum, .github/workflows/verify.yml, docs/ARCHITECTURE.md ou README.md SE algum citar a versão do Go (grep `1.26.5`)
+Do:      1. `go mod edit -go=1.26.12` (a linha `go` do go.mod; o CI lê a versão daqui via go-version-file). Não subir para 1.27 — é decisão separada.
+         2. `go get -u ./... && go mod tidy` (atualiza modernc.org/sqlite e as indiretas para as versões atuais).
+         3. No verify.yml: `actions/checkout@v4` → `@v7`, `actions/setup-go@v5` → `@v7`. Não mudar mais nada no workflow.
+         4. `grep -rn '1\.26\.5' --include=*.md --include=*.yml --include=*.sh .` (fora de .claude/) e corrigir o que for afirmação sobre a versão atual.
+Verify:  `go list -m -u all | grep '\['` não lista nenhum módulo DIRETO nem `modernc.org/sqlite`; `grep '^go ' go.mod` = `go 1.26.12`; os quatro comandos do Verify do CLAUDE.md passam com o toolchain novo (`go version` dentro do repo mostra go1.26.12 — GOTOOLCHAIN=auto baixa). O CI no GitHub roda depois do push do planner.
+
 ## [ ] T-248  Seven response keys and literals still Portuguese in code, among English siblings
 After:   DECIDIDO em 2026-09-19 — opcao (1): renomear TUDO de uma vez, bump MINOR, aviso aos dois
          consumidores ANTES do deploy (o dono manda o texto; sem canal). Segurada por ORCAMENTO
