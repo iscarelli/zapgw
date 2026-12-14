@@ -16,6 +16,7 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+	"time"
 
 	"github.com/iscarelli/zapgw/internal/config"
 	"github.com/iscarelli/zapgw/internal/meta"
@@ -27,6 +28,28 @@ import (
 // point it at a TLS test server's own client, which trusts only that
 // server's certificate.
 var profilePictureClient *http.Client
+
+// newPictureClient builds the download client. rt is nil in production (the
+// default transport, strict TLS); tests pass a TLS test server's transport.
+//
+// The picture URL comes from the origin's profile, outside our control, so
+// the client has a timeout and refuses a redirect that leaves https or goes
+// on for more than 3 hops (T-281).
+func newPictureClient(rt http.RoundTripper) *http.Client {
+	return &http.Client{
+		Transport: rt,
+		Timeout:   60 * time.Second,
+		CheckRedirect: func(req *http.Request, via []*http.Request) error {
+			if len(via) > 3 {
+				return errors.New("too many redirects")
+			}
+			if req.URL.Scheme != "https" {
+				return errors.New("redirect to a non-https URL refused")
+			}
+			return nil
+		},
+	}
+}
 
 // maxProfilePictureBytes caps the download: a profile picture is small, and
 // the bytes are held in memory for the upload step.
@@ -149,7 +172,7 @@ func uploadProfilePicture(ctx context.Context, client *meta.Client, token, pictu
 	}
 	hc := profilePictureClient
 	if hc == nil {
-		hc = &http.Client{}
+		hc = newPictureClient(nil)
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, pictureURL, nil)
 	if err != nil {

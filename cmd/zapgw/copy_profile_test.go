@@ -8,7 +8,9 @@ import (
 	"net/http/httptest"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
+	"time"
 )
 
 // --- T-275: `zapgw instance copy-profile` ---------------------------------------
@@ -94,7 +96,7 @@ func startPictureHost(t *testing.T, status int) *httptest.Server {
 	}))
 	t.Cleanup(pic.Close)
 	old := profilePictureClient
-	profilePictureClient = pic.Client()
+	profilePictureClient = newPictureClient(pic.Client().Transport)
 	t.Cleanup(func() { profilePictureClient = old })
 	return pic
 }
@@ -219,5 +221,56 @@ func TestRotatePhoneNumberPrintsTheCopyProfileLineWithTheOldID(t *testing.T) {
 	want := "zapgw instance copy-profile --slug lojinha --from-phone-number-id PNID1"
 	if !strings.Contains(out.String(), want) {
 		t.Errorf("the output does not carry %q:\n%s", want, out.String())
+	}
+}
+
+// T-281: the picture URL comes from the origin's profile, which is outside
+// our control. A redirect from https to plain http would send the download
+// (and the request) in clear, so it must fail and download nothing.
+func TestCopyProfileRefusesAPictureRedirectToPlainHTTP(t *testing.T) {
+	var reached atomic.Int32
+	plain := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		reached.Add(1)
+		w.Header().Set("Content-Type", "image/png")
+		_, _ = w.Write([]byte("\x89PNG\r\n\x1a\nfake-png-bytes"))
+	}))
+	defer plain.Close()
+	pic := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, plain.URL+"/p.png", http.StatusFound)
+	}))
+	defer pic.Close()
+	old := profilePictureClient
+	profilePictureClient = newPictureClient(pic.Client().Transport)
+	t.Cleanup(func() { profilePictureClient = old })
+
+	graph, fake := startProfileGraph(t,
+		`{"about":"Open daily","profile_picture_url":"`+pic.URL+`/p.png"}`)
+	vars := copyProfileEnv(t, graph.URL)
+
+	var out bytes.Buffer
+	err := dispatch([]string{"instance", "copy-profile", "--slug", "lojinha", "--from-phone-number-id", "PNID_OLD"},
+		&out, fakeEnvironment(vars))
+	if err == nil {
+		t.Fatalf("copy-profile succeeded although the picture redirected to plain http\n%s", out.String())
+	}
+	if n := reached.Load(); n != 0 {
+		t.Fatalf("the plain-http host received %d request(s), want 0", n)
+	}
+	if len(fake.callsTo(http.MethodPost, "/APP1/uploads")) != 0 {
+		t.Error("an upload session was opened for a picture that was never downloaded")
+	}
+}
+
+func TestPictureClientHasATimeoutAndBoundsRedirects(t *testing.T) {
+	c := newPictureClient(nil)
+	if c.Timeout != 60*time.Second {
+		t.Errorf("Timeout = %s, want 60s", c.Timeout)
+	}
+	https, _ := http.NewRequest(http.MethodGet, "https://example.test/p.png", nil)
+	if err := c.CheckRedirect(https, make([]*http.Request, 3)); err != nil {
+		t.Errorf("the third hop over https was refused: %v", err)
+	}
+	if err := c.CheckRedirect(https, make([]*http.Request, 4)); err == nil {
+		t.Error("a fourth hop was allowed, want at most 3")
 	}
 }

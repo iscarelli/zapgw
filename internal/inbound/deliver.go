@@ -123,7 +123,14 @@ func (e *Deliverer) clientForInstance(bundle string) (*http.Client, error) {
 		transport.TLSClientConfig.RootCAs = pool
 	}
 
-	c := &http.Client{Transport: transport}
+	// A 3xx is the consumer's FINAL answer (T-281): following it would
+	// re-POST the raw body and the signature headers to whatever host the
+	// Location names, including a plain http:// one, which is the TLS
+	// guarantee this file promises.
+	c := &http.Client{
+		Transport:     transport,
+		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+	}
 	e.clients[string(key[:])] = c
 	return c, nil
 }

@@ -492,14 +492,6 @@ instancias foram rotacionadas. Duas licoes que custaram na hora e valem alem des
 
 > A fila do periodo privado esta em `iscarelli/zapgw-dev`, congelada. Tarefa nova nasce aqui.
 
-## [ ] T-281  Delivery and picture-download clients do not follow redirects
-Why:     análise de segurança de 13/12: o cliente que entrega ao consumidor (`internal/inbound/deliver.go:126`) segue redirect; um 307/308 do endpoint do consumidor faz o gateway re-POSTar corpo bruto + `X-Zapgw-Signature`/`X-Hub-Signature-256` para outro host, inclusive `http://`, furando a garantia de TLS que o cabeçalho do arquivo promete e que `ValidateCallbackURL` confere só na URL cadastrada. O cliente do `copy-profile` (`cmd/zapgw/copy_profile.go:152`) também segue redirect e não tem timeout.
-Vikunja: 4384
-Files:   internal/inbound/deliver.go, cmd/zapgw/copy_profile.go, testes de ambos
-Do:      1. deliver.go:126: `&http.Client{Transport: transport, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}`. Um 3xx do consumidor vira resposta final com aquele status, e cai na classificação que já existe para status fora de 2xx (conferir qual é e dizer no relatório; NÃO inventar classe nova).
-         2. copy_profile.go:152: `&http.Client{Timeout: 60 * time.Second, CheckRedirect: <recusa redirect cujo destino não seja https, e mais de 3 saltos>}`.
-Verify:  Teste novo em internal/inbound: consumidor TLS de teste que responde 307 para um segundo servidor; o segundo servidor NÃO recebe requisição nenhuma (contador = 0) e a entrega termina com o status 307. Teste novo em cmd/zapgw: download que redireciona de https para http falha sem baixar. Depois os quatro comandos do Verify do CLAUDE.md.
-
 ## [ ] T-248  Seven response keys and literals still Portuguese in code, among English siblings
 After:   DECIDIDO em 2026-09-19 — opcao (1): renomear TUDO de uma vez, bump MINOR, aviso aos dois
          consumidores ANTES do deploy (o dono manda o texto; sem canal). Segurada por ORCAMENTO
